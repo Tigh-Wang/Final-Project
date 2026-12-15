@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenCLIP · 图文检索实验</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f3ec;color:#22271f;font:16px/1.55 "Segoe UI","Microsoft YaHei",sans-serif}main,header>div{max-width:1140px;margin:auto;padding:0 28px}header{border-bottom:1px solid #c8cbbf}header>div{height:59px;display:flex;align-items:center;justify-content:space-between}.brand{font:700 23px Georgia,serif}.meta,small{color:#535d50}.hero{padding:36px 0 24px}h1{font-size:clamp(30px,4vw,48px);letter-spacing:-.05em;line-height:1.14;margin:0 0 9px}.hero p,p{margin:0}.layout{display:grid;grid-template-columns:minmax(250px,.8fr) minmax(350px,1.2fr);border:1px solid #c4c9bb;background:#fffefa;border-radius:14px;overflow:hidden}.input,.result{padding:25px;min-width:0}.result{background:#e9eee3;border-left:1px solid #c4c9bb}.tabs{display:flex;gap:4px;margin-bottom:20px}.tabs button,.example{border:1px solid #bfc8b8;background:transparent;color:#284932}.tabs button[aria-pressed=true]{background:#254a38;color:#fff}.tabs button{padding:8px 15px}button{font:inherit;cursor:pointer;border-radius:7px}button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid #42896d;outline-offset:2px}button:disabled{opacity:.6;cursor:wait}label,.section-title{font-weight:700;display:block;margin-bottom:8px}textarea,input[type=file]{width:100%;font:inherit}.example{font-size:14px;padding:4px 10px;margin-top:5px}textarea{padding:11px;resize:vertical;border:1px solid #a5afa0;border-radius:7px;background:white}.submit{display:block;border:0;background:#254a38;color:white;padding:9px 22px;margin-top:16px}.preview{max-width:100%;max-height:200px;object-fit:contain;margin-top:8px}.result h2,h2{font-size:21px;margin:0 0 12px}.result img{max-height:280px;width:100%;object-fit:contain;background:#dce3d6;border-radius:7px}.result h3{margin:10px 0 5px;font:700 23px/1.16 Georgia,serif}.score{display:inline-block;background:#284c39;color:white;border-radius:6px;padding:2px 9px;margin:7px 0}.hint{font-size:14px;color:#4a5849}.gallery{padding:25px 0 40px}.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}.card{margin:0}.card img{width:100%;aspect-ratio:1.7;object-fit:cover;border-radius:6px;display:block}.card figcaption{font:15px/1.3 Georgia,serif;margin-top:6px}.status{font-size:14px;margin-top:8px}.empty{padding:22px 0;color:#566451} [hidden]{display:none!important}@media(max-width:760px){.layout{grid-template-columns:1fr}.result{border-left:0;border-top:1px solid #c4c9bb}.grid{grid-template-columns:repeat(2,1fr)}main,header>div{padding:0 15px}.input,.result{padding:18px}}
+</style>
+<header><div><span class="brand">OpenCLIP</span><span class="meta">NumPy · ViT-B-32</span></div></header>
+<main><section class="hero"><h1>图文双向检索</h1><p>在 10 组新闻图片和说明中，寻找与输入最相似的一项。</p></section>
+<div class="layout"><section class="input"><div class="tabs"><button id="textTab" aria-pressed="true">文字找图</button><button id="imageTab" aria-pressed="false">图片找说明</button></div>
+<form id="form"><div id="textPane"><label for="query">输入英文描述</label><textarea id="query" rows="4" maxlength="900" placeholder="例如 ice cream at Island Pops"></textarea><button type="button" class="example" id="example">使用冰淇淋示例</button></div>
+<div id="imagePane" hidden><label for="upload">选择查询图片</label><input id="upload" type="file" accept="image/jpeg,image/png,image/webp"><small>支持 JPEG、PNG、WebP，最大 8 MB。</small><br><img id="preview" class="preview" alt="上传的查询图片" hidden></div>
+<button class="submit" id="submit">开始检索</button><p class="status" id="status" role="status"></p></form></section>
+<section class="result" aria-live="polite"><h2>最佳匹配</h2><p class="empty" id="empty">提交查询后，这里将显示匹配结果和余弦相似度。</p>
+<div id="answer" hidden><img id="matched" alt="匹配到的候选图片"><h3 id="headline" lang="en"></h3><p id="caption" lang="en"></p><span class="score" id="score"></span><p class="hint" id="flow"></p></div></section></div>
+<section class="gallery"><h2>候选图库</h2><div class="grid" id="gallery"></div></section></main>
+<script>
+const el=id=>document.getElementById(id);
+let mode='text', previewURL;
+function clearResult(){el('answer').hidden=true;el('empty').hidden=false;el('status').textContent='';}
+function switchMode(next){
+ mode=next;clearResult();
+ for(const key of ['text','image']){el(key+'Pane').hidden=key!==mode;el(key+'Tab').setAttribute('aria-pressed',String(key===mode));}
+}
+el('textTab').onclick=()=>switchMode('text');
+el('imageTab').onclick=()=>switchMode('image');
+el('query').oninput=clearResult;
+el('example').onclick=()=>{clearResult();el('query').value='At Island Pops, soursop and rum raisin ice creams are served beneath a sorbet of sorrel.';};
+el('upload').onchange=()=>{
+ clearResult();if(previewURL) URL.revokeObjectURL(previewURL);
+ const file=el('upload').files[0];el('preview').hidden=true;
+ if(file && file.size<=8*1024*1024){previewURL=URL.createObjectURL(file);el('preview').src=previewURL;el('preview').hidden=false;}
+};
+async function showGallery(){
+ const response=await fetch('/gallery');
+ if(!response.ok)throw Error();
+ for(const row of await response.json()){
+  const card=document.createElement('figure'), img=document.createElement('img'), title=document.createElement('figcaption');
+  card.className='card';img.src=row.image;img.alt=row.title;title.textContent=row.title;
+  card.append(img,title);el('gallery').append(card);
+ }
+}
+showGallery().catch(()=>{el('gallery').textContent='候选图库加载失败，请刷新页面。';});
+el('form').onsubmit=async ev=>{
+ ev.preventDefault();clearResult();const isText=mode==='text';
+ const body=isText?el('query').value.trim():el('upload').files[0];
+ if(!body || (!isText && body.size>8*1024*1024)){el('status').textContent=isText?'请先输入英文描述。':'请选择一张 8 MB 以内的图片。';return;}
+ const controls=document.querySelectorAll('button,input,textarea');controls.forEach(x=>x.disabled=true);
+ el('status').textContent='正在编码并比较 10 个候选项……';
+ try{
+  const response=await fetch('/search/'+mode,{method:'POST',headers:{'Content-Type':isText?'text/plain':'application/octet-stream'},body});
+  const result=await response.json();if(!response.ok)throw Error(result.error);
+  el('matched').hidden=!isText;if(isText)el('matched').src=result.image;
+  el('headline').textContent=result.headline;el('caption').textContent=result.caption;
+  el('score').textContent='余弦相似度 '+result.score.toFixed(4);
+  el('flow').textContent=isText?'文本编码器 → 512 维向量 → 比较图库向量 → 最高分图片':'图像编码器 → 512 维向量 → 比较文本向量 → 最高分说明';
+  el('empty').hidden=true;el('answer').hidden=false;el('status').textContent='检索完成';
+ }catch(err){el('status').textContent=err.message || '检索失败，请检查本地服务。';}
+ finally{controls.forEach(x=>x.disabled=false);}
+};
+</script></html>
