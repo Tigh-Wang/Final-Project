@@ -1,21 +1,11 @@
-# Retrieval demo data
+# 默认图库与独立参考
 
-Five text-to-image and five image-to-text cases share ten local images and their caption+headline text. The cases are curated fine-tuned-model successes, not a full-dataset accuracy estimate. `test.py` calculates its own NumPy embeddings after the exercises are completed; `reference.npz` is an independent teacher FP32 reference.
+[返回项目说明](../README.md) · [候选记录](cases.json) · [图片目录](images/) · [参考值](reference.npz)
 
-`data.csv` preserves the ten source records, original URLs and image hashes. `rebuild.py` restores all generated demo files without running the unfinished student encoder.
+候选下标依次为 G0 艺术收藏、G1 冰淇淋、G2 历史肖像、G3 服装店、G4 鸟群、G5 创业者、G6 汽车、G7 熊猫、G8 素描展、G9 画作修复。以 cases.json 的 gallery 顺序为准。每条记录由 article_id 关联图片和 caption、headline。网页从 /gallery 读取相同顺序，排名从 1 开始。
 
-From the enclosing student directory:
+默认测试用 G0–G4 的完整文本找图，G5–G9 的图片找说明。reference.npz 是课程提供的独立 FP32 参考，不能用本项目生成的向量覆盖。图片的原文来源与地址见 cases.json。
 
-```powershell
-python demo_data/rebuild.py
-```
+在仓库根目录运行 `python test.py --check`，再运行 `python report_check.py --export results` 复核双向 Top 3、切块顺序、失效对照与热力图数据。直接克隆即可使用，无需恢复数据。缺少已跟踪的样例文件时可从 Git 历史中取回对应文件。
 
-Missing images are downloaded and converted to the original 512-pixel/JPEG format, then checked against the CSV SHA-256. Cases are reconstructed from CSV order. The independent reference is restored from `openclip_teacher/runs/current/demo_reference.npz`.
-
-For an already-restored dataset:
-
-```powershell
-python demo_data/rebuild.py --source-root "C:\path\to\datasets"
-```
-
-The local source folder must contain raw/images paths from the CSV. Keep data.csv and rebuild.py when deleting generated demo files; these recovery files and the teacher reference restore images, cases.json and reference.npz.
+[rebuild.py](rebuild.py) 是保留的课程恢复工具，需要另外提供本目录下的十条记录版 data.csv，以及与仓库并列的 openclip_teacher/runs/current/demo_reference.npz。仓库根目录的 20,000 条记录版 data.csv 用途不同。

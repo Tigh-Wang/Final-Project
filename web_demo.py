@@ -9,9 +9,25 @@ from threading import Lock
 
 from PIL import Image
 from test import Test
+from patch_view import patch_views, png_url
 
 ROOT = Path(__file__).resolve().parent
 MAX_UPLOAD = 8 * 1024 * 1024
+TOP_K = 3
+
+
+def search_payload(lab, matches, source):
+    """Join by article ID, keeping the gallery index separate from the rank."""
+    indices = {row["article_id"]: i for i, row in enumerate(lab.gallery)}
+    results = [
+        dict(index=indices[r["article_id"]], image="/image/" + r["article_id"],
+             caption=r["caption"], headline=r["headline"], score=r["score"])
+        for r in matches
+    ]
+    correct, wrong = patch_views(lab.model.image_encoder, source)
+    # Keep the first match at the top level for existing clients.
+    return dict(**results[0], results=results,
+                patches=dict(correct=png_url(correct), wrong=png_url(wrong)))
 
 
 class DemoHandler(BaseHTTPRequestHandler):
@@ -27,8 +43,10 @@ class DemoHandler(BaseHTTPRequestHandler):
         self.send_data(json.dumps(value, ensure_ascii=False).encode(), "application/json; charset=utf-8", status)
 
     def do_GET(self):
-        if self.path == "/":
-            self.send_data((ROOT / "web/index.html").read_bytes(), "text/html; charset=utf-8")
+        if self.path in ("/", "/app.js", "/style.css"):
+            name = "index.html" if self.path == "/" else self.path[1:]
+            mime = {"index.html": "text/html", "app.js": "text/javascript", "style.css": "text/css"}
+            self.send_data((ROOT / "web" / name).read_bytes(), mime[name] + "; charset=utf-8")
         elif self.path == "/gallery":
             self.send_json([{"image": "/image/" + row["article_id"], "title": row["headline"]}
                             for row in self.server.lab.gallery])
@@ -53,7 +71,8 @@ class DemoHandler(BaseHTTPRequestHandler):
                 if not query:
                     raise ValueError("请输入文字。")
                 with self.server.model_lock:
-                    result = self.server.lab.text_to_image(query)[0]
+                    matches = self.server.lab.text_to_image(query, top_k=TOP_K)
+                source = matches[0]["image"]
             else:
                 stream = io.BytesIO(body)
                 try:
@@ -68,9 +87,9 @@ class DemoHandler(BaseHTTPRequestHandler):
                     raise ValueError("无法读取这张图片，请重新选择。") from exc
                 stream.seek(0)
                 with self.server.model_lock:
-                    result = self.server.lab.image_to_text(stream)[0]
-            self.send_json({"image": "/image/" + result["article_id"], "caption": result["caption"],
-                            "headline": result["headline"], "score": result["score"]})
+                    matches = self.server.lab.image_to_text(stream, top_k=TOP_K)
+                source = io.BytesIO(body)
+            self.send_json(search_payload(self.server.lab, matches, source))
         except (ValueError, UnicodeError) as exc:
             self.send_json({"error": str(exc)}, 400)
 
