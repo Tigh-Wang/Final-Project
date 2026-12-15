@@ -16,6 +16,7 @@ PROJECT = ROOT.parents[1]
 
 
 def main():
+    """按课程清单恢复并校验十张图片，重建测试用例并复制教师参考数据。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=ROOT, help='Output demo_data directory')
     parser.add_argument('--source-root', type=Path, help='Copy restored dataset images instead of downloading')

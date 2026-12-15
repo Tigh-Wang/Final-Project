@@ -5,7 +5,7 @@ import numpy as np
 
 class PreprocessText:
     def __init__(self, merges):
-        """Provided: the original 49,408-token OpenCLIP byte-level BPE vocabulary."""
+        """按模型的 BPE 合并顺序构建字节映射、词表和合并优先级。"""
         values = list(range(33, 127)) + list(range(161, 173)) + list(range(174, 256))
         codes = values.copy()
         extra = 0
@@ -25,7 +25,7 @@ class PreprocessText:
         self.cache = {'<start_of_text>': '<start_of_text>', '<end_of_text>': '<end_of_text>'}
 
     def clean(self, text):
-        """Provided: normalize ordinary Unicode, HTML, curly quotes and ligatures."""
+        """还原 HTML 实体，规范字符和空白，并将文本转为小写。"""
         text = html.unescape(html.unescape(text))
         c1 = {code: bytes([code]).decode('cp1252', errors='ignore') for code in range(128, 160)}
         text = text.translate(c1)
@@ -39,10 +39,7 @@ class PreprocessText:
         return ' '.join(text.split()).lower()
 
     def tokenize(self, text):
-        """Provided: Unicode letters, single digits, contractions and punctuation.
-        Equivalent lexical grouping to CLIP's Unicode regex, without regex/ftfy.
-        Normal Unicode input is supported, including Chinese and emoji.
-        """
+        """将清洗后的文本拆成字母串、单个数字、缩写后缀和标点等片段。"""
         parts, index = [], 0
         while index < len(text):
             if text[index].isspace():
@@ -67,7 +64,7 @@ class PreprocessText:
         return parts
 
     def bpe(self, token):
-        """Provided: repeatedly merge the adjacent pair with the lowest BPE rank."""
+        """按优先级合并相邻符号，并缓存拆分结果。"""
         if token in self.cache:
             return self.cache[token].split()
         word = tuple(token[:-1]) + (token[-1] + '</w>',)
@@ -89,7 +86,7 @@ class PreprocessText:
         return list(word)
 
     def token_ids(self, text):
-        """Provided: UTF-8 bytes -> reversible Unicode symbols -> BPE -> token IDs."""
+        """将文本经清洗、UTF-8 字节映射和 BPE 分词转换为词元编号。"""
         ids = []
         for token in self.tokenize(self.clean(text)):
             encoded = ''.join(self.byte_encoder[b] for b in token.encode('utf-8'))
@@ -97,23 +94,13 @@ class PreprocessText:
         return ids
 
     def __call__(self, article):
-        """Accept a free text string, a list of strings, or a caption/headline dict."""
+        """将单句、句子列表或含图片说明和标题的新闻记录转换为一批词元编号。"""
         if isinstance(article, dict):
             article = ' '.join(str(article.get(key, '')) for key in ('caption', 'headline'))
         return self.encode([article] if isinstance(article, str) else article)
 
     def encode(self, texts):
-        """Provided: Build the real OpenCLIP BPE input, not the tiny lab vocabulary.
-        Input: list of B arbitrary Unicode strings. Output: int64 IDs [B,77].
-        Step 1: Build B rows of 77 zeros with lists and np.array(...,dtype="int64"); PAD is 0.
-        Step 2: For each string, call the provided self.token_ids(text).
-        Step 3: Prepend SOT=49406, append EOT=49407 to the resulting BPE IDs.
-        Step 4: If length exceeds 77, keep the first 77 and set the final ID to EOT.
-        Step 5: Write this sequence into the corresponding row, leaving padding 0.
-        Return only tokens; the original text tower uses a causal mask, not a
-        padding mask. EOT is the largest ID, so a basic loop can locate the first EOT.
-        Do not use whitespace splitting, a train-only vocabulary, or CLS=2/SEP=3.
-        """
+        """为每句添加起止标记，补零或截断至 77 位，并保留结束标记。"""
         tokens = np.array([[0] * 77 for text in texts], dtype='int64')
         for index, text in enumerate(texts):
             ids = [49406] + self.token_ids(text) + [49407]

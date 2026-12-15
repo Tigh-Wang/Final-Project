@@ -58,10 +58,10 @@ python report_check.py --export results
 | [image_encoder.py](image_encoder.py) | TODO 01–06，切块、分头注意力、残差、视觉嵌入和编码。图文编码复用 Transformer 类 |
 | [text_encoder.py](text_encoder.py) | TODO 07，因果注意力及首个 EOT 池化、投影 |
 | [clip.py](clip.py) | TODO 08–09，余弦矩阵与对称损失。权重读取和稳定排序由框架提供 |
-| [test.py](test.py#L44-L59) | 课程入口、候选库初始化、两种检索和结果映射，方法默认 top_k=1 |
-| [web_demo.py](web_demo.py#L58-L94) | 两个 POST 接口显式请求前三名，[search_payload](web_demo.py#L19-L30) 按文章 ID 映射库内下标。results 为三条记录，顶层保留第一条的字段 |
-| [web/index.html](web/index.html) · [web/style.css](web/style.css) · [web/app.js](web/app.js) | 页面布局、[排名与分差](web/app.js#L91-L117)、[网格和放大视图](web/app.js#L119-L162)、[检索请求](web/app.js#L164-L192) |
-| [patch_view.py](patch_view.py#L10-L34) | 保留 RGB 颜色，以 [ImageEncoder.patchify](image_encoder.py#L167-L176) 产生切块并重建两种像素排列 |
+| [test.py](test.py#L45-L63) | 课程入口、候选库初始化、两种检索和结果映射，方法默认 top_k=1 |
+| [web_demo.py](web_demo.py#L61-L98) | 两个 POST 接口显式请求前三名，[search_payload](web_demo.py#L19-L30) 按文章 ID 映射库内下标。results 为三条记录，顶层保留第一条的字段 |
+| [web/index.html](web/index.html) · [web/style.css](web/style.css) · [web/app.js](web/app.js) | 页面布局、[排名与分差](web/app.js#L100-L126)、[网格和放大视图](web/app.js#L129-L174)、[检索请求](web/app.js#L177-L205) |
+| [patch_view.py](patch_view.py#L10-L37) | 保留 RGB 颜色，以 [ImageEncoder.patchify](image_encoder.py#L171-L180) 产生切块并重建两种像素排列 |
 | [report_check.py](report_check.py) | 复算报告中的指标，导出热力图与切块数据，验证真实接口及错误输入 |
 
-课程原始三份待补全文件共有 45 处练习（34 + 4 + 7）。预处理与 test.py 沿用课程实现。演示层和补充验证独立于模型前向计算。
+课程原始三份待补全文件共有 45 处练习（34 + 4 + 7）。预处理与 test.py 沿用课程逻辑，仅更新函数说明。演示层和补充验证独立于模型前向计算。

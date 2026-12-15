@@ -4,11 +4,12 @@ import numpy as np
 
 class LayerNorm:
     def __init__(self, weight, bias):
+        """保存层归一化使用的缩放系数和偏置。"""
         self.weight = weight
         self.bias = bias
 
     def __call__(self, x):
-        """Provided: Normalize each token's features; input/output [B,L,D]."""
+        """沿最后一维分别归一化每个词元的特征，再应用缩放和偏置。"""
         # Step 1: Average the last axis and retain it for broadcasting; [B,L,1].
         mean = x.mean(axis=-1, keepdims=True)
 
@@ -27,6 +28,7 @@ class LayerNorm:
 
 class MultiHeadAttention:
     def __init__(self, weights, prefix, heads):
+        """按层名前缀读取注意力投影参数，并确定每个头的维度。"""
         self.qkv_weight = weights[prefix + '.in_proj_weight']  # [3D,D]
         self.qkv_bias = weights[prefix + '.in_proj_bias']      # [3D]
         self.out_weight = weights[prefix + '.out_proj.weight'] # [D,D]
@@ -36,7 +38,7 @@ class MultiHeadAttention:
         self.head_dim = self.width // heads                  # 64
 
     def split_heads(self, x):
-        """TODO-02: Split D features into H heads; D=768,H=12 or D=512,H=8."""
+        """TODO-02 将特征拆成多个注意力头，把头轴移到序列轴之前。"""
         # Step 1: Separate head and feature axes; [B,L,D] -> [B,L,H,64]. [TODO-02]
         grouped = x.reshape(x.shape[0], x.shape[1], self.heads, self.head_dim)
 
@@ -44,7 +46,7 @@ class MultiHeadAttention:
         return grouped.transpose(0, 2, 1, 3)
 
     def __call__(self, x, causal=False):
-        """TODO-03: Compute H-head attention; input/output [B,L,D]."""
+        """TODO-03 计算多头自注意力，启用因果掩码时屏蔽后续位置。"""
         # Step 1: Apply the combined linear projection; [B,L,D] -> [B,L,3D]. [TODO-03]
         # Original OpenCLIP linear weights are [out,in], so use weight.T.
         qkv = x @ self.qkv_weight.T + self.qkv_bias
@@ -97,7 +99,7 @@ class MultiHeadAttention:
 
 class GELU:
     def __call__(self, x):
-        """Provided: Exact OpenCLIP GELU using basic loops and standard-library erf."""
+        """用误差函数逐元素计算 GELU 激活值，保留输入形状。"""
         # Step 1: Flatten the array to visit scalar values with a plain Python loop.
         values = x.reshape(-1)
         activated = []
@@ -116,6 +118,7 @@ class GELU:
 
 class TransformerBlock:
     def __init__(self, weights, prefix, heads):
+        """用指定层的权重构建归一化层、注意力层和前馈网络。"""
         self.norm1 = LayerNorm(weights[prefix+'.ln_1.weight'],weights[prefix+'.ln_1.bias'])
         self.norm2 = LayerNorm(weights[prefix+'.ln_2.weight'],weights[prefix+'.ln_2.bias'])
         self.attention = MultiHeadAttention(weights,prefix+'.attn',heads)
@@ -126,7 +129,7 @@ class TransformerBlock:
         self.gelu = GELU()
 
     def __call__(self, x, causal=False):
-        """TODO-04: Connect attention, MLP and residual paths; [B,L,D]."""
+        """TODO-04 依次执行自注意力和前馈网络，每次更新都加回该子层的输入。"""
         # Step 1: Normalize features before attention; [B,L,D]. [TODO-04]
         normalized = self.norm1(x)
 
@@ -148,11 +151,12 @@ class TransformerBlock:
         # Step 7: Apply the second linear layer; [B,L,4D] -> [B,L,D]. [TODO-04]
         update = hidden @ self.fc2_weight.T + self.fc2_bias
 
-        # Step 8: Add the MLP output to x (second residual); [B,L,D]. [TODO-04]
+        # Step 8: Add the MLP output to the first residual; [B,L,D]. [TODO-04]
         return residual + update
 
 class ImageEncoder:
     def __init__(self, weights):
+        """加载图块投影、位置向量和 12 层视觉 Transformer 的参数。"""
         self.patch_weight = weights['visual.conv1.weight'].reshape(768, 3072) # [768,3072]
         self.cls = weights['visual.class_embedding'].reshape(1, 1, 768)
         self.position = weights['visual.positional_embedding']             # [50,768]
@@ -165,7 +169,7 @@ class ImageEncoder:
         self.projection = weights['visual.proj']                           # [768,512]
 
     def patchify(self, images):
-        """TODO-01: Split [B,3,224,224] into forty-nine 32x32 patches; [B,49,3072]."""
+        """TODO-01 按行切出 49 个 32×32 图块，并按通道、行、列的顺序展平每块。"""
         # Step 1: Separate patch-grid axes from pixels; [B,3,7,32,7,32]. [TODO-01]
         grid = images.reshape(images.shape[0], 3, 7, 32, 7, 32)
 
@@ -176,7 +180,7 @@ class ImageEncoder:
         return ordered.reshape(images.shape[0], 49, 3072)
 
     def embed(self, images):
-        """TODO-05: Build visual tokens and add learned positions; [B,50,768]."""
+        """TODO-05 将图块投影到 768 维，在序列开头插入 CLS 并加入位置信息。"""
         # Step 1: Turn the pixels into forty-nine patch vectors; [B,49,3072]. (provided)
         patches = self.patchify(images)
 
@@ -194,7 +198,7 @@ class ImageEncoder:
         return tokens + self.position
 
     def __call__(self, images):
-        """TODO-06: Return unit-length image vectors; [B,512]."""
+        """TODO-06 用视觉 Transformer 汇聚图块信息，将 CLS 投影并归一化为 512 维图像向量。"""
         # Step 1: Build patch/CLS embeddings; [B,50,768]. (provided)
         x = self.embed(images)
 

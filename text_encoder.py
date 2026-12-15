@@ -4,6 +4,7 @@ from image_encoder import LayerNorm, TransformerBlock
 
 class TextEncoder:
     def __init__(self, weights):
+        """加载词嵌入、位置向量、12 层文本 Transformer 和输出投影参数。"""
         self.embedding = weights['token_embedding.weight'] # [49408,512]
         self.position = weights['positional_embedding']    # [77,512]
         self.blocks = []
@@ -14,7 +15,7 @@ class TextEncoder:
         self.projection = weights['text_projection']       # [512,512]
 
     def embed(self, tokens):
-        """Provided: Look up word vectors and add the learned positions."""
+        """根据词元编号查找嵌入向量，并加上对应的位置向量。"""
         # Step 1: Gather one 512-feature vector per token; [B,77,512].
         words = self.embedding[tokens]
 
@@ -22,7 +23,7 @@ class TextEncoder:
         return words + self.position
 
     def __call__(self, tokens):
-        """TODO-07: Pool the EOT text token and return unit vectors; [B,512]."""
+        """TODO-07 经因果注意力编码后，取每句首个 EOT 的特征并投影为 512 维单位向量。"""
         # Step 1: Look up word vectors and add positions; [B,77,512]. (provided)
         x = self.embed(tokens)
 

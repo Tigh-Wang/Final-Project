@@ -14,6 +14,7 @@ from clip import CLIP
 
 class Test:
     def __init__(self, full_gallery=False):
+        """加载模型并编码示例图库，启用全库模式时再载入完整候选记录和向量。"""
         self.model = CLIP()
         self.root = Path(__file__).resolve().parent
         self.project = self.root.parent
@@ -42,14 +43,17 @@ class Test:
             self.image_root = self.root / 'demo_data'
 
     def text_to_image(self, text, top_k=1):
+        """将查询文本与图库逐图比较，返回最相似的前 top_k 条记录。"""
         scores = self.model.similarity(self.images, self.model.encode_text(text))[:, 0]
         return self.results(scores, top_k)
 
     def image_to_text(self, image, top_k=1):
+        """将查询图片与候选文本比较，返回前 top_k 条新闻及原始说明。"""
         scores = self.model.similarity(self.model.encode_image(image), self.texts)[0]
         return self.results(scores, top_k)
 
     def results(self, scores, top_k):
+        """按相似度排序，用前 top_k 个下标查回新闻记录并附上分数。"""
         results = []
         for index in self.model.rank(scores)[:top_k]:
             row = self.gallery[int(index)]
@@ -59,6 +63,7 @@ class Test:
         return results
 
     def show(self, results, kind):
+        """文字查询打印首位图片路径，图片查询打印首位说明和标题。"""
         result = results[0]
         if kind == 'text':
             print(result['image'])
@@ -67,6 +72,7 @@ class Test:
             print('headline:', result['headline'])
 
     def interact(self, output=None):
+        """循环读取文本或图片路径并展示首位结果，输入 q 或 quit 退出。"""
         print('直接输入文字，或粘贴图片路径。输入 q 退出。')
         while True:
             value = input('\n你 > ').strip()
@@ -88,6 +94,7 @@ class Test:
                 self.save(results, output / kind)
 
     def save(self, results, directory):
+        """按名次保存图片和说明，并将全部结果写入 results.json。"""
         directory.mkdir(parents=True, exist_ok=True)
         for rank, result in enumerate(results, 1):
             shutil.copy2(result['image'], directory / f'{rank:02}.jpg')
@@ -95,6 +102,7 @@ class Test:
         (directory / 'results.json').write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding='utf-8')
 
     def run(self):
+        """对照教师参考值核验词元和向量，再检查损失与双向检索的首位结果。"""
         images, texts = self.demo_images, self.demo_texts
         records = self.demo['gallery']
         with np.load(self.root / 'demo_data/reference.npz', allow_pickle=False) as reference:
@@ -118,6 +126,7 @@ class Test:
 
 
 def main():
+    """解析命令行参数，执行指定查询、自检或交互式检索。"""
     parser = argparse.ArgumentParser(description='Fine-tuned NumPy OpenCLIP image/text retrieval')
     parser.add_argument('--text', help='Any text query')
     parser.add_argument('--image', type=Path, help='Any local image query')

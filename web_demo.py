@@ -17,7 +17,7 @@ TOP_K = 3
 
 
 def search_payload(lab, matches, source):
-    """Join by article ID, keeping the gallery index separate from the rank."""
+    """按文章 ID 关联图库下标，打包排名、切块对照图和兼容旧接口的首位结果。"""
     indices = {row["article_id"]: i for i, row in enumerate(lab.gallery)}
     results = [
         dict(index=indices[r["article_id"]], image="/image/" + r["article_id"],
@@ -32,6 +32,7 @@ def search_payload(lab, matches, source):
 
 class DemoHandler(BaseHTTPRequestHandler):
     def send_data(self, content, mime, status=200):
+        """写入状态码、内容类型和字节长度，再发送响应正文。"""
         self.send_response(status)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(content)))
@@ -40,9 +41,11 @@ class DemoHandler(BaseHTTPRequestHandler):
         self.wfile.write(content)
 
     def send_json(self, value, status=200):
+        """将结果序列化为 UTF-8 编码的 JSON 并发送给浏览器。"""
         self.send_data(json.dumps(value, ensure_ascii=False).encode(), "application/json; charset=utf-8", status)
 
     def do_GET(self):
+        """按请求路径返回网页资源、候选图库或指定的新闻图片。"""
         if self.path in ("/", "/app.js", "/style.css"):
             name = "index.html" if self.path == "/" else self.path[1:]
             mime = {"index.html": "text/html", "app.js": "text/javascript", "style.css": "text/css"}
@@ -56,6 +59,7 @@ class DemoHandler(BaseHTTPRequestHandler):
             self.send_error(HTTPStatus.NOT_FOUND)
 
     def do_POST(self):
+        """校验文本或图片请求，返回检索前三名和切块对照图，输入无效时返回 400。"""
         mime = self.headers.get_content_type()
         if (self.path, mime) not in {("/search/text", "text/plain"), ("/search/image", "application/octet-stream")}:
             self.send_json({"error": "请求格式不正确。"}, 400)
@@ -95,6 +99,7 @@ class DemoHandler(BaseHTTPRequestHandler):
 
 
 def main():
+    """在本机启动网页服务，供各次查询复用同一个模型和候选库。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()

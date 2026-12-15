@@ -24,17 +24,20 @@ from PIL import Image, __version__ as pillow_version
 
 
 def summarize(scores):
+    """逐行打印前三名的下标和分数，以及前两名的分差。"""
     for i, row in enumerate(scores):
         a, b, c = lab.model.rank(row)[:3]
         print(f'{i}: {a} {row[a]:.6f}   {b} {row[b]:.6f}   {c} {row[c]:.6f}   gap {row[a]-row[b]:.6f}')
 
 
 def compare(label, features, reference, scores):
+    """输出特征相对参考值的最大绝对误差和各查询的首位候选下标。"""
     print(label, 'max abs', abs(features-reference).max(),
           'top1 indices', [int(model.rank(row)[0]) for row in scores])
 
 
 def directional_loss(logits):
+    """用双精度复算单向交叉熵，以配对矩阵的对角线为正确项。"""
     shifted = logits.astype('float64') - logits.max(1, keepdims=True)
     return np.mean(np.log(np.exp(shifted).sum(1))-shifted.diagonal())
 
@@ -148,6 +151,7 @@ if __name__ == '__main__':
     from http.client import HTTPConnection
 
     def request(route, body=None, mime=None, expected=200):
+        """向临时测试服务发送请求，核对状态码后返回解析的 JSON 或原始字节。"""
         conn = HTTPConnection(*srv.server_address, timeout=90)
         try:
             conn.request('GET' if body is None else 'POST', route, body,

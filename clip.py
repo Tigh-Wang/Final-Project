@@ -10,7 +10,7 @@ from text_encoder import TextEncoder
 
 class CLIP:
     def __init__(self, path=None):
-        """Provided: Load only the fine-tuned OpenCLIP parameters and original BPE."""
+        """加载微调权重和 BPE 合并表，初始化图像与文本编码器。"""
         if path is None:
             path = Path(__file__).resolve().parent / 'openclip.npz'
         self.weights = {}
@@ -26,13 +26,15 @@ class CLIP:
         self.text_encoder = TextEncoder(self.weights)
 
     def encode_image(self, path):
+        """将图片路径或文件流中的图像编码为 512 维单位向量。"""
         return self.image_encoder(self.preprocess_image(path))
 
     def encode_text(self, text):
+        """将一条或多条文本编码为每行 512 维的单位向量。"""
         return self.text_encoder(self.preprocess_text(text))
 
     def similarity(self, images, texts):
-        """TODO-08: Compare normalized image/text vectors; return [N,M]."""
+        """TODO-08 计算图文余弦相似度矩阵，行对应图片，列对应文本。"""
         # Step 1: Transpose text vectors; [M,512] -> [512,M]. (provided)
         transposed = texts.T
 
@@ -40,7 +42,7 @@ class CLIP:
         return images @ transposed
 
     def contrastive_loss(self, images, texts):
-        """TODO-09: Average image-to-text/text-to-image cross-entropy for B pairs."""
+        """TODO-09 对同下标配对的图文计算两个检索方向的平均交叉熵。"""
         # Step 1: Compute paired-batch cosine similarities; [B,B]. [TODO-09]
         scores = self.similarity(images, texts)
 
@@ -72,7 +74,7 @@ class CLIP:
         return sum(losses) / len(losses)
 
     def rank(self, scores):
-        """Provided: Rank candidates using Python's stable basic list sorting."""
+        """按分数降序返回候选下标，同分时保留原顺序。"""
         # Step 1: Create candidate indices using the standard range/list functions.
         order = list(range(len(scores)))
 

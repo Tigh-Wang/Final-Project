@@ -1,4 +1,5 @@
 'use strict';
+/** 按页面元素的 ID 查找节点。 */
 const el = id => document.getElementById(id);
 const example = 'At Island Pops, soursop and rum raisin ice creams are served beneath a sorbet of sorrel.';
 let mode = 'text';
@@ -7,11 +8,13 @@ let selectedImage = null;
 let previewURL = null;
 let pending = null;
 
+/** 显示检索进度或错误提示。 */
 function status(text, error = false) {
   el('status').textContent = text;
   el('status').classList.toggle('error', error);
 }
 
+/** 取消未完成的请求并收起上一轮结果。 */
 function clearResult() {
   pending?.abort();
   pending = null;
@@ -22,6 +25,7 @@ function clearResult() {
   status('');
 }
 
+/** 切换查询方向，只显示当前模式的输入区。 */
 function switchMode(next) {
   clearResult();
   mode = next;
@@ -31,6 +35,7 @@ function switchMode(next) {
   }
 }
 
+/** 释放旧预览地址，检查新图片的大小并显示预览。 */
 function selectImage(file) {
   clearResult();
   if (previewURL) URL.revokeObjectURL(previewURL);
@@ -45,6 +50,7 @@ function selectImage(file) {
   el('preview').hidden = false;
 }
 
+/** 读取指定图库图片并自动提交图片找说明请求。 */
 async function useGallery(index) {
   switchMode('image');
   el('upload').value = '';
@@ -64,6 +70,7 @@ async function useGallery(index) {
   }
 }
 
+/** 按原始下标加载候选图片，生成可点击的图库卡片。 */
 async function showGallery() {
   const response = await fetch('/gallery');
   if (!response.ok) throw Error();
@@ -79,6 +86,7 @@ async function showGallery() {
   });
 }
 
+/** 打开所选候选的原图、标题、说明和得分。 */
 function showDetail(row, rank) {
   el('matched').src = row.image;
   el('matched').alt = row.headline;
@@ -88,6 +96,7 @@ function showDetail(row, rank) {
   el('detail').showModal();
 }
 
+/** 按名次绘制相似度条形图，并标出前两名的分差。 */
 function showResults(results) {
   const gap = results[0].score - results[1].score;
   el('gap').textContent = '前两名分差 ' + gap.toFixed(5);
@@ -116,6 +125,7 @@ function showResults(results) {
   el('answer').hidden = false;
 }
 
+/** 同步放大两张对照图中的同一块，并更新编号和像素坐标。 */
 function selectPatch(index) {
   const x = index % 7, y = Math.floor(index / 7);
   for (const id of ['correct','wrong']) {
@@ -131,6 +141,7 @@ function selectPatch(index) {
   el('pixelRange').textContent = '正确块坐标　x ' + (32*x) + '–' + (32*x+31) + '　y ' + (32*y) + '–' + (32*y+31);
 }
 
+/** 为切块图创建 7×7 个可点击并支持方向键选择的按钮。 */
 function initMosaic(id, label) {
   for (let i = 0; i < 49; ++i) {
     const cell = document.createElement('button');
@@ -153,6 +164,7 @@ function initMosaic(id, label) {
   }
 }
 
+/** 显示两种切块重建图，并选中中心块。 */
 function showPatches(data) {
   el('source').textContent = mode === 'text' ? '来源 · 排名第一的图片 G' + data.index : '来源 · 当前查询图片';
   el('correct').style.backgroundImage = el('zoomCorrect').style.backgroundImage = 'url(' + data.patches.correct + ')';
@@ -161,6 +173,7 @@ function showPatches(data) {
   el('patches').hidden = false;
 }
 
+/** 按查询方向提交文字或图片，只展示最近一次请求的结果。 */
 el('form').onsubmit = async event => {
   event.preventDefault();
   clearResult();
