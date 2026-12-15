@@ -6,7 +6,7 @@ button,textarea,input { font:inherit; color:inherit }
 button { cursor:pointer; padding:0; border:0; background:none }
 button:disabled { opacity:.65; cursor:wait }
 :focus-visible { outline:3px solid #c66523; outline-offset:3px }
-h1,h2,h3,p,ol,figure { margin:0 }
+h1,h2,h3,p,figure { margin:0 }
 .wrap { max-width:1180px; margin:auto; padding:0 32px }
 header { border-bottom:1px solid var(--line) }
 header .wrap,.heading,.brand { display:flex; align-items:center; justify-content:space-between; gap:10px }
@@ -34,23 +34,14 @@ input::file-selector-button { background:var(--soft); border:0; padding:8px 12px
 .submit span { font:22px Arial }
 .status:not(:empty) { margin-top:8px }
 .status.error { color:#a13816 }
-#gap { font-variant-numeric:tabular-nums; color:var(--green) }
 #empty { text-align:center; padding:85px 0 }
-#ranking { padding:0; list-style:none; margin:13px 0 10px }
-#ranking li+li { border-top:1px solid var(--line) }
-#ranking button { display:grid; grid-template-columns:24px 103px 1fr; align-items:center; gap:12px; padding:12px 10px; width:100%; text-align:left; border-radius:8px }
-#ranking li:first-child button { background:var(--soft) }
-#ranking li:first-child+li { border-top-color:transparent }
-#ranking button:hover { background:#f1f1e9 }
-.rank { font:bold 20px Georgia; color:var(--green); text-align:center }
-#ranking img { width:100%; aspect-ratio:1.5; object-fit:cover; border-radius:5px }
-.info { min-width:0; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px 14px; align-items:center }
-.info strong { font:600 17px/1.2 Consolas,monospace; color:var(--green) }
-.gid { font:600 13px Consolas,monospace; color:var(--muted) }
-.title { grid-column:1/-1; font:600 16px/1.17 Georgia,serif; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical }
-.track { grid-column:1/-1; position:relative; border-radius:5px; height:7px; background:#dbe4dd; overflow:hidden }
-.track i { position:absolute; height:100%; background:#74938a; border-radius:5px }
-li:first-child .track i { background:var(--green) }
+#score { font:600 15px/1.4 Consolas,"Microsoft YaHei",monospace; color:var(--green); background:var(--soft); padding:5px 10px; border-radius:7px }
+#answer { display:flex; flex-direction:column; gap:14px; margin-top:15px }
+#matched { display:block; width:100%; max-height:245px; object-fit:contain; background:#edf0ea; border-radius:10px }
+#record { font-size:13px; font-weight:600; color:var(--green) }
+#headline { margin:4px 0 7px; font:700 clamp(21px,2vw,26px)/1.18 Georgia,serif; text-wrap:balance }
+#caption { line-height:1.5; overflow-wrap:anywhere }
+#flow { padding-top:12px; border-top:1px solid var(--line); font-size:13px }
 .patches { margin-top:20px }
 .patches>.muted { margin:4px 0 16px }
 .patchLayout { display:grid; grid-template-columns:1fr 1fr 1.18fr; gap:28px; align-items:center }
@@ -71,13 +62,6 @@ figcaption small { font-size:13px; margin-left:5px; font-weight:400 }
 .grid button { display:flex; flex-direction:column; gap:6px; text-align:left; font:15px/1.3 Georgia,serif }
 .grid button:hover { color:var(--green); text-decoration:underline }
 .grid img { width:100%; aspect-ratio:1.75; object-fit:cover; border-radius:8px }
-dialog { max-width:min(92vw,660px); padding:0; background:var(--white); color:var(--ink); border:0; border-radius:15px }
-dialog::backdrop { background:#0a1f1aca }
-#close { position:absolute; right:12px; top:12px; width:37px; height:37px; border-radius:50%; background:white; font:25px Arial }
-#matched { display:block; width:100%; max-height:49vh; object-fit:contain; background:#e7ece4 }
-.detailText { padding:24px }
-#score { color:var(--green); font-size:14px }
-#headline { margin:10px 0; font:700 24px/1.2 Georgia,serif }
 @media(max-width:960px){
   .wrap { padding:0 18px }
   .panel { padding:17px }
@@ -94,10 +78,7 @@ dialog::backdrop { background:#0a1f1aca }
   .layout { grid-template-columns:minmax(0,1fr) }
   .grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
   h1 { margin:16px 0 }
-  #ranking button { grid-template-columns:16px 72px 1fr; gap:8px; padding:12px 5px }
-  .rank { font-size:17px }
-  .title { font-size:15px }
-  #ranking img { aspect-ratio:1 }
+  #matched { max-height:220px }
   .zooms { float:none; margin:10px auto }
   figcaption small { display:block; margin:0; font-size:12px }
   .heading { gap:4px 10px }

@@ -1,6 +1,6 @@
 # OpenCLIP 图文双向检索
 
-用 NumPy 实现 ViT-B-32 双塔推理。默认图库含 10 组新闻图片和配对说明。网页显示两个方向的 Top 3、分差和 Patch 对照，命令行默认返回第一名。两者共用同一套模型与稳定排序。
+用 NumPy 实现 ViT-B-32 双塔推理。默认图库含 10 组新闻图片和配对说明。网页和命令行共用同一套模型与稳定排序，每次只返回余弦相似度最高的一条记录。网页还可查看图像切块对照。
 
 ## 安装与启动
 
@@ -26,14 +26,13 @@ python web_demo.py
 
 | 操作 | 可复查结果 |
 | --- | --- |
-| 打开首页或点击“使用冰淇淋示例” | 自动检索以 At Island Pops 开头的短句。G1、G6、G7，分数依次为 0.79281、0.60364、0.58917 |
-| 切换到“图片找说明”，使用画作修复示例或点击图库 G9 | G9、G8、G0，分数依次为 0.77515、0.67894、0.66033 |
-| 点击排名中的任一行 | 查看该候选的原图、新闻标题、图片说明、图库下标与分数 |
+| 打开首页或点击“使用冰淇淋示例” | 自动检索以 At Island Pops 开头的短句。返回 G1 冰淇淋照片和原文，余弦相似度 0.79281 |
+| 切换到“图片找说明”，使用画作修复示例或点击图库 G9 | 返回 G9 画作修复的新闻标题和原始说明，余弦相似度 0.77515 |
 | 点击切块网格或用方向键选择 | 同步查看正确切块和直接展平的同一位置。中心块为 Patch 24，加入 CLS 后为 Token 25 |
 
-每个方向都对 10 个候选按余弦相似度降序排列，同分保持原顺序。分差由未舍入的前两名分数计算。分数不代表正确概率，库外查询如 `a person riding a bicycle` 也会返回排序结果。
+每个方向都对 10 个候选按余弦相似度降序排列，同分保持原顺序。只展示排在首位的匹配项。分数不代表正确概率，库外查询如 `a person riding a bicycle` 也会返回一个最相似的候选。
 
-文字找图时切块图取自第一名照片，图片找说明时取自查询图。上传支持 JPEG、PNG 和 WebP，最多 8 MiB、2,000 万像素，长短边比不超过 40。图片只在本机内存中处理。可视化沿用模型的缩放裁剪和切块顺序，在 RGB 值上演示位置变化。错误分支仅供对照，不影响网页排名。
+文字找图时切块图取自第一名照片，图片找说明时取自查询图。上传支持 JPEG、PNG 和 WebP，最多 8 MiB、2,000 万像素，长短边比不超过 40。图片只在本机内存中处理。可视化沿用模型的缩放裁剪和切块顺序，在 RGB 值上演示位置变化。错误分支仅供对照，不影响检索结果。
 
 ## 命令行和验证
 
@@ -47,7 +46,7 @@ python report_check.py --export results
 
 - `python test.py` 也可进入交互模式，输入文字或图片路径，输入 `q` 退出。导出结果位于 `results/text/` 或 `results/image/`。
 - `python test.py --check` 逐项核对 770 个词元 ID、图文向量、损失和指定的双向各 5 例。预期为 `Passed 10/10 curated examples`。这些是精选用例，不代表全库准确率。
-- `python report_check.py` 还会验证全部行列的首位、特征误差、双向损失、短语查询、切块与掩码对照、49 块像素顺序和本地 HTTP 接口。无需手动启动网页服务。验证脚本会自行开放并关闭临时回环端口。
+- `python report_check.py` 还会验证全部行列的首位、特征误差、双向损失、短语查询、切块与掩码对照、49 块像素顺序和本地 HTTP 接口。脚本另算最高分与次高分的差距供离线分析，该差值不随网页检索结果返回。无需手动启动网页服务。验证脚本会自行开放并关闭临时回环端口。
 - 加入 `--export results` 后输出 `similarity.csv`、`similarity.tex`（10×10 热力图数据）、`patch-correct.png` 和 `patch-wrong.png`。矩阵行为图片、列为完整说明与标题。短句的排名与完整文本列的分数可能不同。
 
 ## 代码索引
@@ -59,9 +58,13 @@ python report_check.py --export results
 | [text_encoder.py](text_encoder.py) | TODO 07，因果注意力及首个 EOT 池化、投影 |
 | [clip.py](clip.py) | TODO 08–09，余弦矩阵与对称损失。权重读取和稳定排序由框架提供 |
 | [test.py](test.py#L45-L63) | 课程入口、候选库初始化、两种检索和结果映射，方法默认 top_k=1 |
-| [web_demo.py](web_demo.py#L61-L98) | 两个 POST 接口显式请求前三名，[search_payload](web_demo.py#L19-L30) 按文章 ID 映射库内下标。results 为三条记录，顶层保留第一条的字段 |
-| [web/index.html](web/index.html) · [web/style.css](web/style.css) · [web/app.js](web/app.js) | 页面布局、[排名与分差](web/app.js#L100-L126)、[网格和放大视图](web/app.js#L129-L174)、[检索请求](web/app.js#L177-L205) |
+| [web_demo.py](web_demo.py#L61-L98) | 两个检索接口均使用默认的 top_k=1。[search_payload](web_demo.py#L18-L30) 返回单条记录的下标、图片地址、标题、说明、分数及切块对照图 |
+| [web/index.html](web/index.html) · [web/style.css](web/style.css) · [web/app.js](web/app.js) | 页面布局、[最佳匹配](web/app.js#L90-L107)、[网格和放大视图](web/app.js#L110-L155)、[检索请求](web/app.js#L158-L186) |
 | [patch_view.py](patch_view.py#L10-L37) | 保留 RGB 颜色，以 [ImageEncoder.patchify](image_encoder.py#L171-L180) 产生切块并重建两种像素排列 |
 | [report_check.py](report_check.py) | 复算报告中的指标，导出热力图与切块数据，验证真实接口及错误输入 |
 
 课程原始三份待补全文件共有 45 处练习（34 + 4 + 7）。预处理与 test.py 沿用课程逻辑，仅更新函数说明。演示层和补充验证独立于模型前向计算。
+
+## 后续优化
+
+可评估增加按需查看前三名（Top 3）的功能，帮助比较含义模糊的查询。保留当前单条最高分结果作为默认输出。

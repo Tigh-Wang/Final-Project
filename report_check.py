@@ -24,10 +24,12 @@ from PIL import Image, __version__ as pillow_version
 
 
 def summarize(scores):
-    """逐行打印前三名的下标和分数，以及前两名的分差。"""
+    """打印每次查询的唯一命中项，另算与次高分的差距供离线分析。"""
     for i, row in enumerate(scores):
-        a, b, c = lab.model.rank(row)[:3]
-        print(f'{i}: {a} {row[a]:.6f}   {b} {row[b]:.6f}   {c} {row[c]:.6f}   gap {row[a]-row[b]:.6f}')
+        order = lab.model.rank(row)
+        best = order[0]
+        gap = row[best] - row[order[1]]
+        print(f'{i}: {best} {row[best]:.6f}   gap {gap:.6f}')
 
 
 def compare(label, features, reference, scores):
@@ -173,29 +175,31 @@ if __name__ == '__main__':
                 assert request(route)
             gallery = request('/gallery')
             assert [r['image'] for r in gallery] == list(srv.photo_paths)
-            for kind, body, order in [('text', queries[0].encode(), [1, 6, 7]),
-                                      ('image', path.read_bytes(), [9, 8, 0])]:
-                mime = 'text/plain' if kind == 'text' else 'application/octet-stream'
-                payload = request('/search/'+kind, body, mime)
-                results = payload['results']
-                assert [r['index'] for r in results] == order
-                assert all(payload[k] == v for k, v in results[0].items())
-                scores = [r['score'] for r in results]
-                assert scores == sorted(scores, reverse=True)
-                expected_scores = (model.similarity(I, model.encode_text(queries[0]))[:,0]
-                                   if kind == 'text' else S[9])
-                np.testing.assert_allclose(scores, expected_scores[order], atol=2e-6)
-                for r in results:
-                    item = lab.gallery[r['index']]
-                    assert r['image'] == '/image/' + item['article_id']
-                    assert (r['caption'], r['headline']) == (item['caption'],item['headline'])
-                    assert request(r['image']) == (lab.image_root/item['image']).read_bytes()
-                source = lab.image_root/lab.gallery[order[0]]['image'] if kind == 'text' else path
+            # Exercise both directions and a query whose best match changes.
+            for kind, query, expected_index in [('text', queries[0], 1),
+                                                ('text', 'a panda', 7),
+                                                ('image', path, 9)]:
+                if kind == 'text':
+                    body, mime = query.encode(), 'text/plain'
+                    scores = model.similarity(I, model.encode_text(query))[:, 0]
+                else:
+                    body, mime = query.read_bytes(), 'application/octet-stream'
+                    scores = S[9]
+                payload = request('/search/' + kind, body, mime)
+                assert set(payload) == {'index', 'image', 'caption', 'headline', 'score', 'patches'}
+                assert payload['index'] == expected_index == int(np.argmax(scores))
+                np.testing.assert_allclose(payload['score'], scores[expected_index], atol=2e-6)
+                item = lab.gallery[expected_index]
+                assert payload['image'] == '/image/' + item['article_id']
+                assert (payload['caption'], payload['headline']) == (item['caption'], item['headline'])
+                photo_path = lab.image_root / item['image']
+                assert request(payload['image']) == photo_path.read_bytes()
+                source = photo_path if kind == 'text' else query
                 for key, ref in zip(('correct', 'wrong'), patch_views(encoder,source)):
                     raw = base64.b64decode(payload['patches'][key].split(',')[1])
                     with Image.open(io.BytesIO(raw)) as photo:
                         np.testing.assert_array_equal(np.array(photo), np.array(ref))
-                print('PASS: HTTP', kind, order, scores)
+                print('PASS: HTTP single match', kind, payload['index'], payload['score'])
             for route, body, mime in [('/search/text',b'   ','text/plain'),
                                       ('/search/image',b'bad','application/octet-stream'),
                                       ('/search/text',b'x'*4001,'text/plain'),

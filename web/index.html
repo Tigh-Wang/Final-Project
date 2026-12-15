@@ -37,16 +37,21 @@
         <p class="status" id="status" role="status"></p>
       </form>
     </section>
-    <section class="panel result" aria-labelledby="rankTitle">
+    <section class="panel result" aria-labelledby="resultTitle">
       <div class="heading">
-        <h2 id="rankTitle">检索结果 <span>Top 3</span></h2>
-        <span id="gap"></span>
+        <h2 id="resultTitle">最佳匹配</h2>
+        <span id="score" hidden></span>
       </div>
-      <p class="muted" id="empty">提交查询后，查看得分最高的三个候选项。</p>
-      <div id="answer" hidden>
-        <ol id="ranking"></ol>
-        <p class="muted">按余弦相似度排序。点击任一结果查看原图、标题与说明。</p>
-      </div>
+      <p class="muted" id="empty">提交查询后，这里会显示相似度最高的结果。</p>
+      <article id="answer" hidden>
+        <img id="matched" alt="" hidden>
+        <div class="detailText">
+          <span id="record"></span>
+          <h3 id="headline" lang="en"></h3>
+          <p id="caption" lang="en"></p>
+        </div>
+        <p id="flow" class="muted"></p>
+      </article>
     </section>
   </div>
   <section class="panel patches" id="patches" hidden>
@@ -78,10 +83,5 @@
     <div class="grid" id="gallery"></div>
   </section>
 </main>
-<dialog id="detail" aria-labelledby="headline">
-  <form method="dialog"><button aria-label="关闭详情" id="close">×</button></form>
-  <img id="matched" alt="">
-  <div class="detailText"><strong id="score"></strong><h3 id="headline" lang="en"></h3><p id="caption" lang="en"></p></div>
-</dialog>
 </body>
 </html>

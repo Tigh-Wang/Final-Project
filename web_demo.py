@@ -13,21 +13,21 @@ from patch_view import patch_views, png_url
 
 ROOT = Path(__file__).resolve().parent
 MAX_UPLOAD = 8 * 1024 * 1024
-TOP_K = 3
 
 
-def search_payload(lab, matches, source):
-    """按文章 ID 关联图库下标，打包排名、切块对照图和兼容旧接口的首位结果。"""
-    indices = {row["article_id"]: i for i, row in enumerate(lab.gallery)}
-    results = [
-        dict(index=indices[r["article_id"]], image="/image/" + r["article_id"],
-             caption=r["caption"], headline=r["headline"], score=r["score"])
-        for r in matches
-    ]
+def search_payload(lab, result, source):
+    """为唯一的最高分记录附上图库下标和切块对照图。"""
+    article_id = result["article_id"]
+    index = next(i for i, row in enumerate(lab.gallery) if row["article_id"] == article_id)
     correct, wrong = patch_views(lab.model.image_encoder, source)
-    # Keep the first match at the top level for existing clients.
-    return dict(**results[0], results=results,
-                patches=dict(correct=png_url(correct), wrong=png_url(wrong)))
+    return {
+        "index": index,
+        "image": "/image/" + article_id,
+        "caption": result["caption"],
+        "headline": result["headline"],
+        "score": result["score"],
+        "patches": {"correct": png_url(correct), "wrong": png_url(wrong)},
+    }
 
 
 class DemoHandler(BaseHTTPRequestHandler):
@@ -59,7 +59,7 @@ class DemoHandler(BaseHTTPRequestHandler):
             self.send_error(HTTPStatus.NOT_FOUND)
 
     def do_POST(self):
-        """校验文本或图片请求，返回检索前三名和切块对照图，输入无效时返回 400。"""
+        """校验文本或图片请求，返回最高分记录和切块对照图，输入无效时返回 400。"""
         mime = self.headers.get_content_type()
         if (self.path, mime) not in {("/search/text", "text/plain"), ("/search/image", "application/octet-stream")}:
             self.send_json({"error": "请求格式不正确。"}, 400)
@@ -75,8 +75,8 @@ class DemoHandler(BaseHTTPRequestHandler):
                 if not query:
                     raise ValueError("请输入文字。")
                 with self.server.model_lock:
-                    matches = self.server.lab.text_to_image(query, top_k=TOP_K)
-                source = matches[0]["image"]
+                    result = self.server.lab.text_to_image(query)[0]
+                source = result["image"]
             else:
                 stream = io.BytesIO(body)
                 try:
@@ -91,9 +91,9 @@ class DemoHandler(BaseHTTPRequestHandler):
                     raise ValueError("无法读取这张图片，请重新选择。") from exc
                 stream.seek(0)
                 with self.server.model_lock:
-                    matches = self.server.lab.image_to_text(stream, top_k=TOP_K)
+                    result = self.server.lab.image_to_text(stream)[0]
                 source = io.BytesIO(body)
-            self.send_json(search_payload(self.server.lab, matches, source))
+            self.send_json(search_payload(self.server.lab, result, source))
         except (ValueError, UnicodeError) as exc:
             self.send_json({"error": str(exc)}, 400)
 

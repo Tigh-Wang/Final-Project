@@ -6,6 +6,6 @@
 
 默认测试用 G0–G4 的完整文本找图，G5–G9 的图片找说明。reference.npz 是课程提供的独立 FP32 参考，不能用本项目生成的向量覆盖。图片的原文来源与地址见 cases.json。
 
-在仓库根目录运行 `python test.py --check`，再运行 `python report_check.py --export results` 复核双向 Top 3、切块顺序、失效对照与热力图数据。直接克隆即可使用，无需恢复数据。缺少已跟踪的样例文件时可从 Git 历史中取回对应文件。
+在仓库根目录运行 `python test.py --check`，再运行 `python report_check.py --export results` 复核两个检索方向的唯一最高分结果、切块顺序、故障对照与热力图数据。直接克隆即可使用，无需恢复数据。缺少已跟踪的样例文件时可从 Git 历史中取回对应文件。
 
 [rebuild.py](rebuild.py) 是保留的课程恢复工具，需要另外提供本目录下的十条记录版 data.csv，以及与仓库并列的 openclip_teacher/runs/current/demo_reference.npz。仓库根目录的 20,000 条记录版 data.csv 用途不同。
