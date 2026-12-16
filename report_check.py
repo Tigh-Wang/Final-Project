@@ -209,3 +209,88 @@ if __name__ == '__main__':
         finally:
             srv.shutdown()
             thread.join()
+
+    def check_match(label, scores, expected):
+        """核对单个查询的最高分下标并输出得分。"""
+        best = int(model.rank(scores)[0])
+        assert best == expected, (label, best, expected)
+        print(f'{label}: G{best} {scores[best]:.8f}')
+
+    def check_first_block(image):
+        """复算 G1 图块 17 的注意力权重与首层残差。"""
+        tokens = encoder.embed(image)
+        patches = encoder.patchify(image)
+        np.testing.assert_array_equal(patches[0, 17, 536::1024], image[0, :, 80, 120])
+        projected = patches @ encoder.patch_weight.T
+        print('G1 patch 17, position 18, embedded:', projected[0, 17, 0],
+              encoder.position[18, 0], tokens[0, 18, 0])
+        hidden = encoder.pre_norm(tokens)
+        block = encoder.blocks[0]
+        attn = block.attention
+        normed = block.norm1(hidden)
+        qkv = normed @ attn.qkv_weight.T + attn.qkv_bias
+        q, k, v = [attn.split_heads(part) for part in np.split(qkv, 3, axis=-1)]
+        dot = q @ k.swapaxes(-1, -2)
+        scaled = dot / np.sqrt(np.float32(attn.head_dim))
+        weights = np.exp(scaled - scaled.max(axis=-1, keepdims=True))
+        weights /= weights.sum(axis=-1, keepdims=True)
+        context = weights @ v
+        weight, value = weights[0, 0, 0, 18], v[0, 0, 18, 0]
+        print('CLS to patch 17, head 0: dot, scaled, weight, V[0], contribution, context[0]',
+              dot[0, 0, 0, 18], scaled[0, 0, 0, 18], f'{weight:.4%}',
+              value, weight * value, context[0, 0, 0, 0])
+        merged = context.transpose(0, 2, 1, 3).reshape(hidden.shape)
+        update = merged @ attn.out_weight.T + attn.out_bias
+        np.testing.assert_allclose(update, attn(normed), rtol=1e-5, atol=1e-6)
+        residual = hidden + update
+        expanded = block.norm2(residual) @ block.fc1_weight.T + block.fc1_bias
+        act = block.gelu(expanded)
+        delta = act @ block.fc2_weight.T + block.fc2_bias
+        output = residual + delta
+        np.testing.assert_allclose(output, block(hidden), rtol=1e-5, atol=1e-6)
+        print('G1 CLS[0]: input, attention, residual, fc1, GELU, fc2, output',
+              *(f'{a[0, 0, 0]:.6f}' for a in (hidden, update, residual, expanded, act, delta, output)))
+        for layer in encoder.blocks[1:]:
+            output = layer(output)
+        vec = encoder.post_norm(output[:, 0]) @ encoder.projection
+        print('G1 final CLS[0], projection[0], length:', output[0, 0, 0], vec[0, 0], np.linalg.norm(vec))
+        np.testing.assert_allclose(vec / np.linalg.norm(vec), I[1:2], rtol=5e-4, atol=5e-5)
+
+    def check_encoder_variants():
+        """单独改变切块顺序或一侧掩码，核对各自对检索的影响。"""
+        for query in ('ice cream', 'a cup of ice cream'):
+            check_match(query, (model.encode_text(query) @ I.T)[0], 1)
+        ids = model.preprocess_text('ice cream')
+        h = enc.embed(ids)
+        for layer in enc.blocks:
+            h = layer(h, causal=False)
+        end = ids[0].tolist().index(49407)
+        text = enc.post_norm(h)[:, end] @ enc.projection
+        scores = (text / np.linalg.norm(text)) @ I.T
+        check_match('ice cream without text mask', scores[0], 4)
+        print('G1 score without text mask:', scores[0, 1])
+        images = np.concatenate([model.preprocess_image(lab.image_root / row['image'])
+                                 for row in lab.gallery])
+        check_first_block(images[1:2])
+        check_match('G1 original', S[1], 1)
+        check_match('G9 without transpose', (bad @ T.T)[0], 4)
+        print('G9 paired score without transpose:', (bad @ T.T)[0, 9])
+        check_match('G9 restored', (correct @ T.T)[0], 9)
+        raw = images[1:2].reshape(1, 49, 3072) @ encoder.patch_weight.T
+        wrong = np.concatenate([encoder.cls, raw], axis=1) + encoder.position
+        for label, seq, causal in [('G1 without transpose', wrong, False),
+                                   ('all images with causal mask', encoder.embed(images), True)]:
+            h = encoder.pre_norm(seq)
+            for layer in encoder.blocks:
+                h = layer(h, causal=causal)
+            features = encoder.post_norm(h[:, 0]) @ encoder.projection
+            features /= np.linalg.norm(features, axis=-1, keepdims=True)
+            scores = features @ T.T
+            if causal:
+                np.testing.assert_allclose(features, np.broadcast_to(features[:1], features.shape),
+                                           atol=1e-6, rtol=1e-5)
+                assert np.all(scores.argmax(axis=1) == 8)
+                print('Max masked CLS vector difference:', abs(features - features[:1]).max())
+            check_match(label, scores[0], 8 if causal else 4)
+
+    check_encoder_variants()
